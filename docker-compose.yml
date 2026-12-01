@@ -1,0 +1,109 @@
+services:
+  pg16:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sre_admin
+      POSTGRES_PASSWORD: sre_admin_dev
+      POSTGRES_DB: sre_harness
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - sre_pg_data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sre_admin -d sre_harness"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+
+  rag-ingest:
+    image: sre-rag-gate:b225d52
+    restart: "no"
+    environment:
+      RAG_DB: /app/hdata/rag.db
+      RAG_EMBED_BACKEND: bge
+      FASTEMBED_CACHE_PATH: /app/hcache/fastembed
+      RAG_OFFLINE: "0"
+    volumes:
+      - sre_rag_hdata:/app/hdata
+      - sre_rag_cache:/app/hcache
+      - ../_vendor/rag-corpus-raw:/app/corpus_harness/base:ro
+      - ./data/runbooks:/app/corpus_harness/runbooks:ro
+      - ./scripts/rag_ingest_entrypoint.sh:/app/rag_ingest_entrypoint.sh:ro
+    command: ["sh", "/app/rag_ingest_entrypoint.sh"]
+
+  rag-gate:
+    image: sre-rag-gate:b225d52
+    depends_on:
+      rag-ingest:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:18001:8000"
+    environment:
+      RAG_DB: /app/hdata/rag.db
+      RAG_EMBED_BACKEND: bge
+      FASTEMBED_CACHE_PATH: /app/hcache/fastembed
+      RAG_OFFLINE: "0"
+    volumes:
+      - sre_rag_hdata:/app/hdata
+      - sre_rag_cache:/app/hcache:ro
+    command: ["rag-gate", "serve", "--host", "0.0.0.0", "--port", "8000", "--preload"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request; d = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).read()); assert d['status']=='ok' and d['index_loaded'] and d['chunk_count']>=50"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 60s
+
+  mcp-tools:
+    profiles: [harness]
+    build: .
+    image: sre-agent-harness:local
+    command: ["uvicorn", "sre_agent_harness.mcp_service:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      PG_MCP_DSN: postgresql://sre_mcp_rw:sre_mcp_dev@pg16:5432/sre_harness
+      POLICY_BACKEND: ${POLICY_BACKEND:-inline}
+      RAG_GATE_URL: http://rag-gate:8000
+    depends_on:
+      pg16:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  harness-api:
+    profiles: [harness]
+    build: .
+    image: sre-agent-harness:local
+    command: ["uvicorn", "sre_agent_harness.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      MCP_TOOLS_URL: http://mcp-tools:8001/mcp
+      PG_AGENT_DSN: postgresql://sre_agent_rw:sre_agent_dev@pg16:5432/sre_harness
+      PG_MCP_DSN: postgresql://sre_agent_rw:sre_agent_dev@pg16:5432/sre_harness
+      SRE_LLM_BASE_URL: ${SRE_LLM_BASE_URL:-https://api.deepseek.com/v1}
+      SRE_LLM_API_KEY: ${SRE_LLM_API_KEY:-}
+      SRE_LLM_MODEL: ${SRE_LLM_MODEL:-deepseek-flash}
+    volumes:
+      - type: bind
+        source: ./reports/evaluation.json
+        target: /app/reports/evaluation.json
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:18002:8000"
+    depends_on:
+      mcp-tools:
+        condition: service_healthy
+
+volumes:
+  sre_pg_data:
+    name: sre_pg_data
+  sre_rag_hdata:
+    name: sre_rag_hdata
+  sre_rag_cache:
+    external: true
+    name: sre_rag_cache

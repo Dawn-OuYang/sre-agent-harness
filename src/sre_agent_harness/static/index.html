@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SRE 事件处置台</title>
+  <link rel="stylesheet" href="./console.css">
+  <script src="./console.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>SRE 事件处置台</a>
+    <nav aria-label="页面导航">
+      <a href="#runs">研判</a>
+      <a href="#approvals">审批</a>
+      <a href="#trace">追踪</a>
+      <a href="#evaluation">评测</a>
+    </nav>
+    <span id="health" class="status">正在检查连接</span>
+  </header>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">仿真运维控制面</p>
+      <h1>告警研判与变更审批</h1>
+      <p>发起仿真告警，查看 Agent 的证据与决策，再批准或拒绝待执行的变更。</p>
+    </section>
+    <div id="notice" class="notice" aria-live="polite" hidden></div>
+    <div class="workspace">
+      <section class="panel" id="runs">
+        <h2>发起告警</h2>
+        <form id="run-form">
+          <div class="two">
+            <label>服务<select name="service">
+              <option value="order-api">order-api</option>
+              <option value="payment-svc">payment-svc</option>
+              <option value="auth-gateway">auth-gateway</option>
+              <option value="inventory-svc">inventory-svc</option>
+              <option value="billing-worker">billing-worker</option>
+            </select></label>
+            <label>告警等级<select name="severity">
+              <option>P0</option><option selected>P1</option><option>P2</option><option>P3</option>
+            </select></label>
+          </div>
+          <label>告警标题<input name="title" required maxlength="160" placeholder="订单 API 5xx 升高"></label>
+          <label>症状标识<input name="symptom_sig" required maxlength="100" placeholder="http-5xx"></label>
+          <label>告警详情<textarea name="description" rows="3" required maxlength="2400"
+            placeholder="例：新版本上线后，监控报告 5xx 比例持续升高。"></textarea></label>
+          <button type="submit">发起研判</button>
+        </form>
+      </section>
+      <section class="panel" id="approvals">
+        <div class="section-head"><h2>待审批变更</h2><button class="quiet" id="refresh" type="button">刷新</button></div>
+        <div id="approval-list" aria-live="polite"><p class="empty">正在读取审批队列</p></div>
+      </section>
+    </div>
+    <section class="panel trace-panel" id="trace">
+      <div class="section-head">
+        <h2>运行与追踪</h2>
+        <form id="lookup-form" class="lookup">
+          <label class="sr-only" for="thread-id">线程 ID</label>
+          <input id="thread-id" required placeholder="输入线程 ID">
+          <button type="submit" class="quiet">查看</button>
+        </form>
+      </div>
+      <div id="run-state"><p class="empty">发起告警或输入线程 ID 后，可查看研判结果与步骤。</p></div>
+      <div id="trace-list"></div>
+    </section>
+    <section class="panel" id="evaluation">
+      <div class="section-head"><h2>评测报告</h2></div>
+      <div id="evaluation-summary"><p class="empty">正在读取评测结果</p></div>
+    </section>
+  </main>
+</body>
+</html>

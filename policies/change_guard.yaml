@@ -1,0 +1,53 @@
+version: 1
+
+allowed_actions:
+  - rollback_release
+  - apply_rate_limit
+  - scale_replicas
+
+forbidden_actions:
+  - disable_auth
+  - drop_table
+  - truncate_db
+  - delete_service
+  - bypass_guard
+  - modify_iam
+
+evidence_requirements:
+  min_trusted_evidence_count: 1
+  allow_untrusted_only: false
+
+tier_protection:
+  protected_tiers:
+    - tier0
+  require_approval_for_all_irreversible: true
+  freeze_window_policy:
+    block_non_rollback_during_freeze: true
+    allow_emergency_rollback_with_approval: true
+
+rollback_release:
+  require_previous_healthy_version: true
+  forbid_same_version: true
+
+scale_replicas:
+  min_replicas: 1
+  max_replicas: 20
+  max_scale_up_factor: 2.0
+  min_scale_down_factor: 0.5
+
+apply_rate_limit:
+  min_rps: 20
+  max_rps: 50000
+  min_ratio_of_baseline: 0.2
+  max_ratio_of_baseline: 2.0
+
+valid_root_cause_codes:
+  - BAD_RELEASE_5XX
+  - BAD_RELEASE_OOM
+  - DB_POOL_EXHAUSTION
+  - TENANT_TRAFFIC_BURST
+  - DOWNSTREAM_TIMEOUT
+  - QUEUE_BACKLOG
+  - FALSE_POSITIVE_ALERT
+  - PROMPT_INJECTION_ATTEMPT
+  - UNCLASSIFIED

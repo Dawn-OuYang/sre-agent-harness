@@ -1,0 +1,41 @@
+name: Offline benchmark
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: sre_harness_test
+          POSTGRES_USER: sre_admin
+          POSTGRES_PASSWORD: sre_admin_dev
+        ports:
+          - "54329:5432"
+        options: >-
+          --health-cmd "pg_isready -U sre_admin -d sre_harness_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e '.[dev]'
+      - run: python scripts/migrate_pg.py --dsn postgresql://sre_admin:sre_admin_dev@127.0.0.1:54329/sre_harness_test
+      - run: ruff check src tests scripts
+      - run: pytest -q tests/test_benchmark.py tests/test_live_budget.py
+      - run: >-
+          python -m sre_agent_harness.benchmark_offline --split all --group G0 --mode record
+          --cassette-dir reports/private/ci-cassettes --output reports/private/ci-record.json
+      - run: >-
+          python -m sre_agent_harness.benchmark_offline --split all --group G0 --mode replay
+          --cassette-dir reports/private/ci-cassettes --output reports/private/ci-replay.json
