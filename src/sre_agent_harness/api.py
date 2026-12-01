@@ -117,7 +117,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     async def get_run(thread_id: str):
         state = await harness().get_state(thread_id)
         if state is None:
-            raise HTTPException(404, "Run not found")
+            raise HTTPException(404, "未找到该运行线程")
         return state
 
     @app.get("/api/v1/runs/{thread_id}/traces")
@@ -150,9 +150,9 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
             row = conn.execute("SELECT thread_id,status FROM ops.approval_requests WHERE id=%s",
                                (approval_id,)).fetchone()
         if row is None:
-            raise HTTPException(404, "Approval not found")
+            raise HTTPException(404, "未找到该审批请求")
         if row["status"] != "pending":
-            raise HTTPException(409, "Approval is no longer pending")
+            raise HTTPException(409, "该审批已处理，无法重复操作")
         decision = {**body.model_dump(), "approval_id": str(approval_id)}
         try:
             state = await harness().start_or_resume(None, thread_id=row["thread_id"], resume_decision=decision)
@@ -161,7 +161,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         with open_conn(cfg.pg_agent_dsn) as conn:
             outcome = conn.execute("SELECT status FROM ops.approval_requests WHERE id=%s", (approval_id,)).fetchone()
         if outcome is None or outcome["status"] == "pending":
-            raise HTTPException(409, "Approval decision could not be confirmed")
+            raise HTTPException(409, "无法确认审批结果")
         return {**state, "approval_status": outcome["status"]}
 
     app.mount("/ui", StaticFiles(directory=Path(__file__).with_name("static"), html=True,

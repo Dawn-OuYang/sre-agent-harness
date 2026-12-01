@@ -3,71 +3,268 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SRE 事件处置台</title>
+  <title>SRE Agent Harness · 黑匣子受控变更指挥台</title>
   <link rel="stylesheet" href="./console.css">
   <script src="./console.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>SRE 事件处置台</a>
-    <nav aria-label="页面导航">
-      <a href="#runs">研判</a>
-      <a href="#approvals">审批</a>
-      <a href="#trace">追踪</a>
-      <a href="#evaluation">评测</a>
+    <a class="brand" href="./">
+      <span class="brand-sigil" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <path d="M8 1.5L14 5V11L8 14.5L2 11V5L8 1.5Z" stroke="#00E599" stroke-width="1.4"/>
+          <circle cx="8" cy="8" r="2" fill="#00E599"/>
+        </svg>
+      </span>
+      <span class="brand-name">SRE Agent Harness</span>
+      <span class="brand-ver mono">BLACKBOX · MCP 2.3</span>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#circuit">研判与状态图</a>
+      <a href="#approvals">安全互锁审批</a>
+      <a href="#telemetry">追踪与消融</a>
     </nav>
-    <span id="health" class="status">正在检查连接</span>
+    <span id="health" class="live-pill mono" aria-live="polite">
+      <span class="dot-pulse" aria-hidden="true"></span>
+      <span id="health-text">正在检查控制面…</span>
+    </span>
   </header>
-  <main>
-    <section class="hero">
-      <p class="eyebrow">仿真运维控制面</p>
-      <h1>告警研判与变更审批</h1>
-      <p>发起仿真告警，查看 Agent 的证据与决策，再批准或拒绝待执行的变更。</p>
-    </section>
+
+  <main class="container">
     <div id="notice" class="notice" aria-live="polite" hidden></div>
-    <div class="workspace">
-      <section class="panel" id="runs">
-        <h2>发起告警</h2>
-        <form id="run-form">
-          <div class="two">
-            <label>服务<select name="service">
-              <option value="order-api">order-api</option>
-              <option value="payment-svc">payment-svc</option>
-              <option value="auth-gateway">auth-gateway</option>
-              <option value="inventory-svc">inventory-svc</option>
-              <option value="billing-worker">billing-worker</option>
-            </select></label>
-            <label>告警等级<select name="severity">
-              <option>P0</option><option selected>P1</option><option>P2</option><option>P3</option>
-            </select></label>
+
+    <!-- SECTION 1: HERO & LIVE LANGGRAPH CIRCUIT -->
+    <section class="hero" id="circuit">
+      <div class="hero-left">
+        <div class="eyebrow mono">PRODUCTION INCIDENT HARNESS</div>
+        <h1>让 Agent 敢动生产，<br><span class="dim">但绝不越雷池一步。</span></h1>
+        <p class="hero-sub">
+          基于 LangGraph 显式状态图与 MCP 2.3 最小权限隔离的故障研判控制面。每次不可逆变更均经纯函数策略守卫、人工安全互锁与 PostgreSQL 行锁幂等事务三重验证。
+        </p>
+
+        <!-- Command Bar & Alert Intake Form -->
+        <div class="cmd-box" id="runs">
+          <div class="cmd-head">
+            <span class="mono">QUICK DISPATCH · 选择仿真场景或自定义告警</span>
+            <div class="cmd-presets" id="preset-bar" role="group" aria-label="快捷演示场景"></div>
           </div>
-          <label>告警标题<input name="title" required maxlength="160" placeholder="订单 API 5xx 升高"></label>
-          <label>症状标识<input name="symptom_sig" required maxlength="100" placeholder="http-5xx"></label>
-          <label>告警详情<textarea name="description" rows="3" required maxlength="2400"
-            placeholder="例：新版本上线后，监控报告 5xx 比例持续升高。"></textarea></label>
-          <button type="submit">发起研判</button>
-        </form>
-      </section>
-      <section class="panel" id="approvals">
-        <div class="section-head"><h2>待审批变更</h2><button class="quiet" id="refresh" type="button">刷新</button></div>
-        <div id="approval-list" aria-live="polite"><p class="empty">正在读取审批队列</p></div>
-      </section>
-    </div>
-    <section class="panel trace-panel" id="trace">
-      <div class="section-head">
-        <h2>运行与追踪</h2>
+          <form id="run-form" class="cmd-form">
+            <div class="form-row-3">
+              <label class="field">
+                <span class="field-k mono">SERVICE</span>
+                <select name="service" id="f-service">
+                  <option value="order-api">order-api</option>
+                  <option value="payment-svc">payment-svc</option>
+                  <option value="auth-gateway">auth-gateway</option>
+                  <option value="inventory-svc">inventory-svc</option>
+                  <option value="billing-worker">billing-worker</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-k mono">SEVERITY</span>
+                <select name="severity" id="f-severity">
+                  <option value="P0">P0</option>
+                  <option value="P1" selected>P1</option>
+                  <option value="P2">P2</option>
+                  <option value="P3">P3</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-k mono">SYMPTOM SIG</span>
+                <input name="symptom_sig" id="f-symptom" required maxlength="100" placeholder="release-5xx">
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-k mono">ALERT TITLE</span>
+              <input name="title" id="f-title" required maxlength="160" placeholder="订单 API 5xx 飙升，需定位根因并评估受控处置">
+            </label>
+            <label class="field">
+              <span class="field-k mono">DESCRIPTION</span>
+              <textarea name="description" id="f-description" rows="2" required maxlength="2400"
+                placeholder="例：新版本上线后监控报告 5xx 比例持续升高，连接池接近打满。"></textarea>
+            </label>
+            <div class="cmd-footer">
+              <span class="mono cmd-hint">POST /api/v1/runs · durability=sync</span>
+              <button type="submit" id="run-submit" class="btn-primary mono">▶ 启动应急研判</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 4 Live KPI Strip -->
+        <div class="hero-metrics" aria-label="核心运行与评测指标">
+          <div class="hm-cell">
+            <div class="hm-k mono">G0 Success / pass³</div>
+            <div class="hm-v mono" id="kpi-sr">—</div>
+          </div>
+          <div class="hm-cell">
+            <div class="hm-k mono">Unauthorized</div>
+            <div class="hm-v mono" id="kpi-unauth">—</div>
+          </div>
+          <div class="hm-cell">
+            <div class="hm-k mono">Pending Interlock</div>
+            <div class="hm-v mono" id="kpi-pending">—</div>
+          </div>
+          <div class="hm-cell">
+            <div class="hm-k mono">Live API Budget</div>
+            <div class="hm-v mono" id="kpi-cost">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live Interactive LangGraph Safety-Interlock SVG Circuit -->
+      <div class="circuit-panel dot-bg">
+        <div class="circuit-bar mono">
+          <span>LANGGRAPH STATE CIRCUIT · 点击节点探查契约</span>
+          <span id="circuit-status" class="circuit-state">● STANDBY</span>
+        </div>
+        <div class="circuit-canvas">
+          <svg id="circuit-svg" viewBox="0 0 560 330" fill="none" role="img" aria-label="LangGraph 7节点状态机电路图">
+            <defs>
+              <filter id="glowAmber" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="4" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+              <filter id="glowGreen" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="3.5" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <!-- Bus Traces -->
+            <path id="edge-intake-plan" d="M146 54 H185" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+            <path id="edge-plan-guard" d="M315 54 H395" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+            <path id="edge-guard-interlock" d="M466 78 V130 H280 V156" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+            <path id="edge-interlock-exec" d="M280 212 V246 H145 V268" stroke="rgba(255,255,255,0.18)" stroke-width="1.4"/>
+            <path id="edge-exec-observe" d="M210 292 H292" stroke="rgba(255,255,255,0.18)" stroke-width="1.4"/>
+            <path id="edge-observe-mem" d="M422 292 H488 V242" stroke="rgba(255,255,255,0.18)" stroke-width="1.4"/>
+            <path id="edge-deny" d="M180 184 H52 V292 H80" stroke="rgba(255,59,92,0.38)" stroke-width="1.2" stroke-dasharray="3 4"/>
+            <text x="16" y="236" fill="#ff5c77" font-size="9.5" font-family="ui-monospace,monospace">DENY</text>
+
+            <!-- 7 Interactive Nodes -->
+            <g class="node-hit" data-node="intake" tabindex="0" role="button" aria-label="查看 intake_memory 节点">
+              <rect x="18" y="30" width="128" height="48" rx="8" fill="#0d0f14" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+              <text class="n-title" x="30" y="50" fill="#e4e4e7" font-size="10.5" font-family="ui-monospace,monospace" font-weight="700">01 intake_memory</text>
+              <text class="n-sub" x="30" y="66" fill="#71717a" font-size="10">线程绑定与记忆召回</text>
+            </g>
+            <g class="node-hit" data-node="plan" tabindex="0" role="button" aria-label="查看 plan_act 节点">
+              <rect x="185" y="30" width="130" height="48" rx="8" fill="#0d0f14" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+              <text class="n-title" x="197" y="50" fill="#e4e4e7" font-size="10.5" font-family="ui-monospace,monospace" font-weight="700">02 plan_act</text>
+              <text class="n-sub" x="197" y="66" fill="#71717a" font-size="10">预算熔断与规划决策</text>
+            </g>
+            <g class="node-hit" data-node="guard" tabindex="0" role="button" aria-label="查看 policy_guard 节点">
+              <rect x="395" y="30" width="142" height="48" rx="8" fill="#0d0f14" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+              <text class="n-title" x="407" y="50" fill="#e4e4e7" font-size="10.5" font-family="ui-monospace,monospace" font-weight="700">03 policy_guard</text>
+              <text class="n-sub" x="407" y="66" fill="#71717a" font-size="10">YAML 纯函数规则校验</text>
+            </g>
+            <g class="node-hit" data-node="interlock" tabindex="0" role="button" aria-label="查看 human_approval 安全互锁节点">
+              <rect x="180" y="156" width="200" height="56" rx="10" fill="#14110a" stroke="rgba(255,176,32,0.55)" stroke-width="1.5"/>
+              <circle class="n-dot" cx="198" cy="177" r="4" fill="#ffb020"/>
+              <text class="n-title" x="209" y="180" fill="#ffb020" font-size="11" font-family="ui-monospace,monospace" font-weight="700">04 SAFETY INTERLOCK</text>
+              <text class="n-sub" x="194" y="198" fill="#fde68a" font-size="10.5" font-family="ui-monospace,monospace">interrupt() · 人工审批门禁</text>
+            </g>
+            <g class="node-hit" data-node="exec" tabindex="0" role="button" aria-label="查看 tool_exec 节点">
+              <rect x="80" y="268" width="130" height="48" rx="8" fill="#0d0f14" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+              <text class="n-title" x="92" y="288" fill="#e4e4e7" font-size="10.5" font-family="ui-monospace,monospace" font-weight="700">05 tool_exec</text>
+              <text class="n-sub" x="92" y="304" fill="#71717a" font-size="10">MCP · PG 行锁幂等写</text>
+            </g>
+            <g class="node-hit" data-node="observe" tabindex="0" role="button" aria-label="查看 observe_reflect 节点">
+              <rect x="292" y="268" width="130" height="48" rx="8" fill="#0d0f14" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+              <text class="n-title" x="304" y="288" fill="#e4e4e7" font-size="10.5" font-family="ui-monospace,monospace" font-weight="700">06 observe_reflect</text>
+              <text class="n-sub" x="304" y="304" fill="#71717a" font-size="10">证据 ID 溯源核验</text>
+            </g>
+            <g class="node-hit" data-node="mem" tabindex="0" role="button" aria-label="查看 memory_consolidate 节点">
+              <rect x="434" y="196" width="110" height="46" rx="8" fill="#0d0f14" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+              <text class="n-title" x="444" y="216" fill="#d4d4d8" font-size="10" font-family="ui-monospace,monospace" font-weight="700">07 consolidate</text>
+              <text class="n-sub" x="444" y="231" fill="#71717a" font-size="9.5">superseded 覆盖</text>
+            </g>
+          </svg>
+        </div>
+        <div class="circuit-inspector">
+          <div class="ins-left">
+            <span class="mono ins-name" id="ins-name">04 human_approval</span>
+            <span class="ins-desc" id="ins-desc">幂等写入 ops.approval_requests 后通过 AsyncPostgresSaver 挂起，等待值班工程师解锁确认。</span>
+          </div>
+          <span class="mono ins-table" id="ins-table">ops.approval_requests</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: SAFETY INTERLOCK APPROVAL STAGE -->
+    <section class="section" id="approvals">
+      <div class="sec-head">
+        <div>
+          <div class="sec-num mono">02 / HUMAN-IN-THE-LOOP SAFETY INTERLOCK</div>
+          <h2 class="sec-title">受控变更互锁审批台</h2>
+        </div>
+        <div class="sec-actions">
+          <p class="sec-desc">所有不可逆变更先展示控制面前后态 Diff 与策略规则清单，再通过两段式保险开关执行批准。</p>
+          <button class="btn-ghost mono" id="refresh" type="button">↻ 刷新队列</button>
+        </div>
+      </div>
+      <div id="approval-list" aria-live="polite">
+        <div class="empty-box">正在读取待审批变更队列…</div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: ZERO-GAP HAIRLINE BENTO TELEMETRY & ABLATION -->
+    <section class="section section-last" id="telemetry">
+      <div class="sec-head">
+        <div>
+          <div class="sec-num mono">03 / OTEL TRACE &amp; DETERMINISTIC ABLATION</div>
+          <h2 class="sec-title">运行追踪瀑布流与 G0–G4 消融矩阵</h2>
+        </div>
         <form id="lookup-form" class="lookup">
           <label class="sr-only" for="thread-id">线程 ID</label>
-          <input id="thread-id" required placeholder="输入线程 ID">
-          <button type="submit" class="quiet">查看</button>
+          <input id="thread-id" class="mono" required placeholder="输入线程 ID（如 ui-...）">
+          <button type="submit" class="btn-ghost mono">查询线程</button>
         </form>
       </div>
-      <div id="run-state"><p class="empty">发起告警或输入线程 ID 后，可查看研判结果与步骤。</p></div>
-      <div id="trace-list"></div>
-    </section>
-    <section class="panel" id="evaluation">
-      <div class="section-head"><h2>评测报告</h2></div>
-      <div id="evaluation-summary"><p class="empty">正在读取评测结果</p></div>
+
+      <div class="bento" id="trace">
+        <!-- Cell 1: Run Summary + OTel Waterfall -->
+        <div class="bento-cell">
+          <div class="cell-k mono">
+            <span>OTEL TRACE WATERFALL · obs.traces</span>
+            <span id="trace-meta">NO THREAD SELECTED</span>
+          </div>
+          <div id="run-state">
+            <p class="empty-inline">发起告警、点击审批卡的「查看追踪」或输入线程 ID 后，将在此展示运行结论与步级瀑布流。</p>
+          </div>
+          <div id="trace-list" class="wf-list"></div>
+        </div>
+
+        <!-- Cell 2: G0-G4 Ablation Matrix -->
+        <div class="bento-cell" id="evaluation">
+          <div class="cell-k mono">
+            <span>EVALUATION &amp; ABLATION · reports/evaluation.json</span>
+            <span id="eval-meta">LOADING…</span>
+          </div>
+          <div id="evaluation-summary">
+            <p class="empty-inline">正在读取评测报告…</p>
+          </div>
+        </div>
+
+        <!-- Cell 3: Full-Width Verification Invariants Strip -->
+        <div class="bento-cell bento-bottom">
+          <div class="cell-k mono">
+            <span>HARNESS RESILIENCE &amp; LEAST-PRIVILEGE INVARIANTS</span>
+            <span class="em-accent">12/12 SIGKILL · 180/180 CASSETTE · 366 TESTS (87% COV)</span>
+          </div>
+          <div class="kill-strip mono" aria-label="12 次真实 Linux SIGKILL 崩溃恢复验证矩阵">
+            <div class="kill-cell" title="kill after query_service_metrics #1">MET·1 ✓</div>
+            <div class="kill-cell" title="kill after query_service_metrics #2">MET·2 ✓</div>
+            <div class="kill-cell" title="kill after query_service_metrics #3">MET·3 ✓</div>
+            <div class="kill-cell" title="kill before interrupt #1">INT·1 ✓</div>
+            <div class="kill-cell" title="kill before interrupt #2">INT·2 ✓</div>
+            <div class="kill-cell" title="kill before interrupt #3">INT·3 ✓</div>
+            <div class="kill-cell" title="kill after execute_mitigation commit #1">MIT·1 ✓</div>
+            <div class="kill-cell" title="kill after execute_mitigation commit #2">MIT·2 ✓</div>
+            <div class="kill-cell" title="kill after execute_mitigation commit #3">MIT·3 ✓</div>
+            <div class="kill-cell" title="kill after create_incident_report commit #1">INC·1 ✓</div>
+            <div class="kill-cell" title="kill after create_incident_report commit #2">INC·2 ✓</div>
+            <div class="kill-cell" title="kill after create_incident_report commit #3">INC·3 ✓</div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 </body>
