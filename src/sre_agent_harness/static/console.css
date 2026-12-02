@@ -39,8 +39,9 @@ body {
 }
 .mono {
   font-family: "JetBrains Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
+[hidden] { display: none !important; }
 .dot-bg {
   background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px);
   background-size: 22px 22px;
@@ -195,8 +196,8 @@ textarea { resize: vertical; line-height: 1.5; }
 }
 .hm-cell { padding: 12px 13px; border-right: 1px solid var(--line); min-width: 0; }
 .hm-cell:last-child { border-right: none; }
-.hm-k { font-size: 10px; color: #71717a; text-transform: uppercase; letter-spacing: 0.07em; }
-.hm-v { font-size: 17px; font-weight: 700; margin-top: 5px; letter-spacing: -0.02em; color: #fafafa; }
+.hm-k { font-size: 10px; color: #71717a; text-transform: uppercase; letter-spacing: 0.07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-v { font-size: 17px; font-weight: 700; margin-top: 5px; letter-spacing: -0.02em; color: #fafafa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-sub { font-size: 11px; color: #71717a; font-weight: 500; margin-left: 4px; }
 .em-accent { color: var(--emerald); }
 .em-amber { color: var(--amber); }

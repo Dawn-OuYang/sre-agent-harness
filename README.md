@@ -57,17 +57,49 @@
 
 ## 系统架构
 
-```mermaid
-flowchart LR
-  UI["零构建静态控制台 (/ui)"] --> API["FastAPI Harness API"]
-  API --> LG["LangGraph 7节点状态图"]
-  LG <--> PG_LG[("PG16 · lg/obs/mem\n(sre_agent_rw)")]
-  LG --> GUARD["YAML Policy Guard"]
-  GUARD -->|need_approval| HITL["interrupt() 人工互锁"]
-  HITL -->|Command resume| MCP["MCP 2.3 Streamable HTTP\n(6 Tools)"]
-  GUARD -->|allow| MCP
-  MCP <--> PG_OPS[("PG16 · ops 控制面\n(sre_mcp_rw)")]
-  MCP -.->|POLICY_BACKEND=rag_gate| RAG["独立 RAG 检索服务"]
+> [打开可交互系统架构图（支持引导视角、亮暗切换与 GitHub 源码行号直达）](https://dawn-ouyang.github.io/sre-agent-harness/)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
+  <img alt="SRE Agent Harness 系统架构图" src="docs/assets/architecture-light.svg" width="100%">
+</picture>
+
+---
+
+## 主要 API 与目录结构
+
+| 接口 | 方法 | 说明 |
+|---|---|---|
+| `/ui/` | `GET` | 零构建静态运维控制台（场景预设、7 节点状态图、安全互锁审批、OTel 瀑布流、消融图） |
+| `/api/v1/health` | `GET` | 检查 FastAPI 与 PostgreSQL 连通性 |
+| `/api/v1/runs` | `POST` | 发起故障研判并返回终态或 `interrupt()` 审批挂起载荷 |
+| `/api/v1/runs/{thread_id}` | `GET` | 查询线程检查点当前状态 |
+| `/api/v1/runs/{thread_id}/traces` | `GET` | 查询线程 OTel 步级追踪与证据溯源记录 |
+| `/api/v1/approvals` | `GET` | 列出当前未过期的待人工审批变更及前后态 Diff |
+| `/api/v1/approvals/{id}/decision` | `POST` | 提交批准/拒绝并调用 `Command(resume)` 恢复图执行 |
+| `/api/v1/evaluations` | `GET` | 返回聚合后的基准评测与 G0–G4 消融汇总 |
+
+```text
+sre-agent-harness/
+├── src/sre_agent_harness/
+│   ├── graph.py                 # LangGraph 7 节点状态图、PG 检查点与线程锁
+│   ├── policy_guard.py          # 纯函数 YAML 安全守卫与参数/幂等哈希
+│   ├── mcp_tools.py             # MCP 2.3 六类分级工具、日志隔离与行锁幂等事务
+│   ├── mcp_client.py            # 超时退避重试与超时后幂等反查恢复
+│   ├── llm.py / live_budget.py  # OpenAI 兼容客户端、Cassette 录播与事前硬预算
+│   ├── memory.py                # 长期记忆召回与单事务原子 superseded 覆盖
+│   ├── context_budget.py        # 滚动上下文压缩（保留证据与 tool 配对）
+│   ├── observability.py         # OTel GenAI Span 记录与费用账本
+│   ├── runbook_adapter.py       # inline BM25 / rag-gate 双后端适配
+│   ├── api.py & static/         # FastAPI 接口与零构建静态控制台
+│   └── benchmark*.py            # 60 题确定性 PG 终态差分判分与离线/在线评测入口
+├── db/migrations/ & db/seed.sql # 四 Schema 建表、双角色最小权限授权与仿真种子
+├── policies/change_guard.yaml   # 变更守卫策略配置
+├── data/runbooks/ & benchmark/  # 15 篇运维 Runbook 与冻结 60 题评测集
+├── docs/                        # 展示用静态 SVG 架构图与 GitHub Pages 交互架构页
+├── scripts/                     # 数据库迁移、本地零费用演示与 SIGKILL 崩溃测试脚本
+└── tests/                       # 366 项单元、集成、API、SIGKILL 与基准守卫测试
 ```
 
 ---
