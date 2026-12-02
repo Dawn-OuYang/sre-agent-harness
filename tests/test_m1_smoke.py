@@ -254,3 +254,31 @@ def test_live_rag_gate_contract():
         for hit in payload["hits"]:
             for key in ("doc_id", "chunk_id", "doc_title", "heading_path", "snippet", "score"):
                 assert key in hit
+
+
+def test_public_docs_and_static_ui_hygiene_guard():
+    root = Path(__file__).resolve().parents[1]
+    docs_html = (root / "docs" / "index.html").read_text(encoding="utf-8")
+    for forbidden in ('id="code-analysis-info"', 'id="code-analysis-dialog"', "架构诊断"):
+        assert forbidden not in docs_html, (
+            f"Public showcase docs/index.html must not expose diagnosis entry {forbidden!r}; "
+            "strip the Archify code-analysis button/dialog before publishing."
+        )
+    for forbidden_dir in ("diagnosis", "analysis", ".archify"):
+        assert not (root / forbidden_dir).exists(), (
+            f"Repository root must not contain diagnosis/scratch directory {forbidden_dir!r}."
+        )
+    assert not (root / "docs" / "repo.analysis.html").exists()
+
+    css = (root / "src" / "sre_agent_harness" / "static" / "console.css").read_text(
+        encoding="utf-8"
+    )
+    assert "lining-nums tabular-nums" in css, "Static console CSS must enforce lining-nums tabular-nums."
+    assert "[hidden] { display: none !important; }" in css, "Static console CSS must preserve [hidden]."
+    for oldstyle_font in ("Georgia", "Constantia", "Palatino", "Hoefler Text"):
+        assert oldstyle_font not in css, f"Disallowed oldstyle-figure font found in console.css: {oldstyle_font}"
+    assert "rotate(" not in css, "Decorative rotate() is disallowed in console.css."
+
+    js = (root / "src" / "sre_agent_harness" / "static" / "console.js").read_text(encoding="utf-8")
+    for unsafe_dom in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert unsafe_dom not in js, f"Unsafe DOM API {unsafe_dom!r} is disallowed in console.js."
